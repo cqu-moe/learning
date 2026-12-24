@@ -91,3 +91,10 @@ ykt历史考试网络方法的完整fixtures、学堂run权威schedule读取链/
 原 E08 的 workerd/Cloudflare 出口与 Containers 部分已整体延期，见 deferred/WEB.md；不得作为本期完成的阻塞条件，也不得描述成已经验证。
 
 以上是实际证据采集任务，不是让实现者自由选择协议。可独立的其他任务继续；产品状态清楚区分source-only、fixture-tested、live-tested。确认缺口被补齐时，追加日期/方法/脱敏样本，不篡改本次未实测的说明。
+
+## 超星章节学习补充来源
+
+- 本仓库 `986b53c`、`fac7b94` 的 SDK、CLI、合成测试和来源记录，复用其登录与视频协议。旧分支记录的公开基线为 `Samueli924/chaoxing@45d2106b16764231c2de2038fb042e71b23d878f` 和 `DanMo661/Xuexitong-mcp@ebce2cc735bc7acc45fac7ccf32bcefe1a6b2a54`。本轮没有重新运行这些仓库。
+- 2026-12-24 通过 ego-browser 观察超星个人空间、`/visit/interaction` 的学生课程列表表单、泛雅章节目录及任务卡。观察 `/ananas/ueditor/documentJob.js?v=2026-1204-2000` 中的文档提交参数及按任务 ID 核对 job 标志的逻辑，未调用提交接口。
+- 2026-12-24 只读核对超星[视频模块](https://mooc1.chaoxing.com/ananas/modules/video/index.js?v=2026-1216-1)和[播放器扩展](https://mooc1.chaoxing.com/ananas/videojs-ext/videojs-ext.min.js?v=2026-1204-2000)。前者处理学校与任务开关，后者构建倍速菜单并在超限时暂停、恢复至 1×。随后用 CLI 验证了一个视频按 2× 推进后的服务端读数，范围见 PROGRESS。
+- 保留原有三份源码锁。只提交合成测试数据，不保存浏览器凭据、用户原始页面或带签名的课程地址。

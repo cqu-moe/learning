@@ -1091,3 +1091,12 @@ T27 Web登录/UserDO、T28 API/DO/R2/Cloudflare Runtime、T29页面/Web E2E、T3
 - 先改诊断回归并在旧清理实现上实际运行 `node scripts/test-error-diagnostics.mjs`，exit1，断言 `.exe` 不应残留外部映射失败（`dist/error-diagnostics/windows-map-red.log`）；单独小探针同样实测留下 `probe.exe` 与 `probe.map`。修复后诊断脚本 exit0，源码行号/函数名/cause/fatal monitor 均保留。
 - macOS arm64 / Node24.11.1 / pnpm11.19.0 / Bun1.4.3：`pnpm lint`、`node scripts/test-release.mjs`、`build-cli.mjs --without-telemetry`、`CI=1 test-distribution.mjs --without-telemetry`、`git diff --check` 均 exit0；实际本地采集仍为 1 异常 / 4 个 SDK TS 帧，日志 `windows-map-green.log`。本轮只修改构建清理、诊断验收和记录，未重复 SDK/CLI 单测，未改产品逻辑、版本、依赖或放宽发布清单。
 - 下一步为打包补修 PR 的五目标 CI 与合并，然后使用修复后的标准流水线发布同一个 0.2.10。真实平台、付费模型和真实 PostHog 入库未验证；没有推进其他 PLAN 或 Web。
+
+### 2026-12-24 · 超星学习通章节学习与 0.2.10 交互菜单
+
+- 基线为正式标签 `cli-v0.2.10` 的 `d2b39c5`。保留无参数首页、账号选择、调整设置、确认和任务记录。PR 以此标签的维护分支为目标。未改包版本、发布流程、Web 或后续 Agent CLI。未合并、发布或部署。
+- SDK 的 `providers/chaoxing`、认证、会话、课程引用和任务流程支持超星登录、核验、目录、任务卡、视频和文档读回。沿用已有存储和任务游标，保留不确定写入。复用智慧树已有的加密工具。CLI 的 `commands/{catalog,login,profile,run}.ts`、`context.ts`、`wizard.ts` 和 `foreground.ts` 接入菜单及参数。用法、验证边界和接口同步至 USAGE、PLATFORMS、APPS、SDK、SPEC、SOURCES、FEATURE-STATUS 和 contracts.d.ts。
+- macOS arm64，Node 24.11.1、pnpm 11.19.0、Bun 1.4.3。离线安装停滞后终止，按原锁文件 `pnpm install --frozen-lockfile` 退出 0。先加 SDK、CLI 的超星测试，原版定向运行分别因缺少模块及不能创建账号退出 1。移植时首次构建缺少登录所需的 dataDir 参数，退出 2，修复后通过。实际 PTY 从空目录进入「开始学习」，选超星、导入测试会话、核验、选课和小节，检查默认 2 倍速以及调整到 1.25 倍速、50% 后取消，未创建任务。
+- 首轮 `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm test`（SDK 338/338、CLI 220/220）、`pnpm test:e2e`（7/7）、`node scripts/check-boundaries.mjs`、`node scripts/check-source-lock.mjs`、`node scripts/test-release.mjs`、固定 Bun 的 `node scripts/build-cli.mjs --without-telemetry` 和 `node scripts/test-distribution.mjs --without-telemetry` 全部退出 0。
+- 追加不完整章节的范围测试，`pnpm --filter @learning/cli exec vitest run tests/chaoxing.test.ts` 先退出 1，证实 2.1.20 的缺失项会影响 2.1.2。为警告附加章节标识并按选择范围过滤，定向测试 2/2 退出 0。类型检查发现普通可选字段可能携带 undefined，退出 2。改用 exactOptional 后 SDK 类型检查退出 0。最终复跑上述全套命令和 git diff --check，全部退出 0，测试数量不变。远端 CI 状态见 PR。
+- 先前已授权的《文明经典B》测试使用移植前同一实现的 Node CLI（本地提交 `2f49132`），经浏览器现有登录态转发请求，未导出 Cookie。实际 `whoami`、`courses`、`outline` 和 `run --resource "$RESOURCE_KEY" --target 0.4415 --yes` 均退出 0。省略倍速时按 2× 执行，60.279 秒后独立读回位置从 205 秒变为 325 秒，全长 736 秒，任务点尚未通过。1.5× 只做预览，5× 和 10× 在联网前退出 2。本次 0.2.10 移植仅作离线和本地回环测试。未验证直连登录、完整视频通过、真实文档提交或长期计分。讨论和验证操作留给用户。无其他自动执行的 PLAN 任务。

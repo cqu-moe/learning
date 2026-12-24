@@ -21,17 +21,17 @@
 | 命令 | 行为 |
 |---|---|
 | `learning init` | 创建本机目录与主密钥，不覆盖已有配置 |
-| `learning profile add <name> --platform ykt\|xuetang\|zhs` | 新 profile；同名重复拒绝 |
+| `learning profile add <name> --platform ykt\|xuetang\|zhs\|chaoxing` | 新 profile；同名重复拒绝 |
 | `learning profile list` | 安全元数据列表 |
 | `learning profile remove <name>` | 本地确认后删除关联记录/取消任务；不保证上游所有设备退出 |
 | `learning profile unlock` | 仅处理本机遗留锁，检查PID与目录；不能抢活跃进程锁 |
-| `learning login --profile <name>` | QR登录；`--import <file>` 只导入指定Cookie文件 |
+| `learning login --profile <name>` | 原三平台使用二维码，超星用 `--username` 与 `--password-file` 登录。也可用 `--import <file>` 导入 Cookie 文件 |
 | `learning whoami --profile <name>` | valid/expired/indeterminate，不打印Cookie |
 | `learning courses [--all-profiles]` | 分账号显示课程，标完整性 |
 | `learning outline <course-url-or-key>` | 列课程树和资源key |
 | `learning download <course> [--types video,homework,exam]` | 先解析可下载项，read-only export job |
 | `learning slide <lesson-url> [--format pdf\|images]` | 历史课件只读；实时需要明确加入确认 |
-| `learning run <course> [--speed N] [--target N] [--dry-run] [--yes]` | 固定资源范围预览后创建study任务 |
+| `learning run <course> [--chapter 编号] [--speed N] [--target N] [--dry-run] [--yes]` | 预览后创建 study 任务。超星可限定章节，默认逐视频使用允许的最高倍速，可自定义倍速和目标进度，讨论须手动完成 |
 | `learning homework draft <resource> -o <file>` | 生成可编辑YAML，无提交 |
 | `learning homework apply <file> [--dry-run] [--yes]` | 校验/预览后逐题提交 |
 | `learning exam export <resource>` | 允许查看的试卷/结果，不自动开卷 |

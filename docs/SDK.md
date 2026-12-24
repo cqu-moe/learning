@@ -8,7 +8,7 @@
 
 Runtime 可选提供 `probeMediaDuration(url, options)`，返回视频文件的真实秒数或 null。CLI 装配 `/node` 的 `ffprobe` 适配器，工具未安装或探测失败时返回 null；单次最多 10 秒，支持取消，仅允许 HTTP(S) MP4，禁止跟随重定向，子进程输出限 64 KiB。雨课堂在进度和资源信息都缺少时长时使用此端口，媒体地址须属于现有平台域名白名单；结果只缓存于当前 client，不保存签名 URL，不推算或改写服务端完成状态。
 
-provider 用内部 switch 选择 ykt/xuetang/zhs，三个模块共享纯代码，不共享未经证明的 wire 映射。不做配置驱动的万能 endpoint 执行器。每个原生 API 用具名普通函数，附近注释注明 source ref、HTTP 方法、是否改变上游状态、成功 envelope。关键 request/response 用 Zod 校验，额外无关字段允许保留/忽略，但关键 ID、success 和 data 结构不能缺失后静默兜底。
+provider 用内部 switch 选择 ykt/xuetang/zhs/chaoxing，各平台共享纯代码，不共享未经证明的 wire 映射。不做配置驱动的万能 endpoint 执行器。每个原生 API 用具名普通函数，附近注释注明 source ref、HTTP 方法、是否改变上游状态、成功 envelope。关键 request/response 用 Zod 校验，额外无关字段允许保留/忽略，但关键 ID、success 和 data 结构不能缺失后静默兜底。
 
 factory 仅构造对象，不能因为 import/创建就读 Cookie、联网或启动浏览器。应用初始化后请求调用才执行 I/O。
 
@@ -16,7 +16,7 @@ factory 仅构造对象，不能因为 import/创建就读 Cookie、联网或启
 
 所有完整 locator 在 docs/contracts.d.ts。key 用下段固定数组的 `SHA256(JSON.stringify(array))`；课程和资源用不同前缀，资源额外包含 course key。UTF-8、数组顺序固定、不拼含分隔符歧义的字符串。每个服务核对 scope 和 native kind；仅传来正确 hash 不代表有权限。
 
-固定摘要输入数组如下（输出为小写hex）：Course为 `["learning.course.v1",userId,profileId,platform,...courseTuple]`；Resource为 `["learning.resource.v1",userId,profileId,platform,course.key,...resourceTuple]`。courseTuple分别为 `["ykt",classroomId]`、`["xuetang",classroomId,courseSign,skuId]`、`["zhs-share",recruitAndCourseId]`、`["zhs-hike",courseId]`；resourceTuple分别为 `["ykt",leafId,leafInfoId]`、`["xuetang",leafId,leafInfoId]`、`["zhs-share",chapterId,lessonId,smallLessonId,videoId]`、`["zhs-hike",fileId]`。可空leafInfoId显式null，不替换成空串。计算函数在tests中可用注入或已验证纯JS SHA-256实现同步调用，禁止引入node:crypto到public。
+固定摘要输入数组如下（输出为小写hex）：Course为 `["learning.course.v1",userId,profileId,platform,...courseTuple]`；Resource为 `["learning.resource.v1",userId,profileId,platform,course.key,...resourceTuple]`。courseTuple分别为 `["ykt",classroomId]`、`["xuetang",classroomId,courseSign,skuId]`、`["zhs-share",recruitAndCourseId]`、`["zhs-hike",courseId]`；resourceTuple分别为 `["ykt",leafId,leafInfoId]`、`["xuetang",leafId,leafInfoId]`、`["zhs-share",chapterId,lessonId,smallLessonId,videoId]`、`["zhs-hike",fileId]`。超星另用 `["chaoxing",courseId,clazzId,cpi]` 和 `["chaoxing",task,knowledgeId,String(cardIndex),objectId,jobid,mid]`，讨论的 objectId 为 null。可空leafInfoId显式null，不替换成空串。计算函数在tests中可用注入或已验证纯JS SHA-256实现同步调用，禁止引入node:crypto到public。
 
 课程表示选课/教学班，不按同名合并。OutlineNode 可以同时有 children 和 resources；显示用 id 不代替 native locator。没有稳定树节点 ID 可使用当前快照路径编号，但写入必须使用资源 native ID。模型中的 path 只用于显示与文件名。
 
@@ -67,6 +67,8 @@ advance 的固定顺序：检查版本/取消/期限 → generation → pending 
 study 处理器按平台编写，不做一个无限循环的万能播放器。所有位置增加只对应活跃工作时间；停止/驱逐/重启后重新读取服务器位置，不补发过去样本。目标完成与 serverCompleted 分开；源码 0.91 只可作为目标，不意味着正式完成。最多 180s 核对期，超过回到需要处理的状态并展示“不确定/未确认”，不是 succeeded。
 
 初始任务执行参数：study speed=1，targetFraction=1，questionMode=pause，maxDurationSeconds=3600（上限21600）。速度上限必须按 PLATFORMS 的已验证范围；不静默提速。model 模式必须在本次任务预览里明确，且有已配置模型；解析失败/未解码/未知选项不能自动选第一项。
+
+超星视频的大纲资源与进度提供 `maxPlaybackSpeed`，不影响资源定位或摘要键。根入口的 `chaoxingPlaybackSpeeds(limits)` 按上限列表返回可选档位，CLI 选最后一档作为默认上限。执行时校验当前任务卡，进度事件的 `playbackSpeed` 为实际采用的档位。老任务的游标缺少倍速及小数部分时分别按 1× 和 0 读取。
 
 live 的运行连接由本地任务宿主持有，必要状态写 SQLite。收到上游消息放有界 mailbox，触发 runtime.wake；advance 消费、保存去重与事件，再通知 CLI。Socket 断线或进程恢复时重新握手并发 gap；不承诺补齐离线消息。进程退出不继续监听。过期问题拒绝答题，未确认的旧提交不重放。
 

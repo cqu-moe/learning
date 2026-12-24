@@ -45,6 +45,10 @@ import { fetchDiscussionComments, fetchUnitDiscussion, postComment, submitXtxPro
 import { sha256Hex } from './types/sha256.js';
 import { encodeExamAnswer, xtxReadStartCover, xtxSaveExam, xtxStartExam } from './providers/xuetang/exam-write.js';
 import { advanceHikeStudy, advanceShareStudy, reconcileHikeSave, reconcileShareSave, zhsHikeReadProgress, zhsSharePopupPoints, zhsSharePrelearningNote, zhsShareReadProgress, zhsShareReadState, zhsShareSave } from './providers/zhs/study.js';
+import { chaoxingCourses, chaoxingCourseRef, chaoxingOutline } from './providers/chaoxing/catalog.js';
+import { advanceChaoxingStudy, chaoxingPlaybackSpeeds, chaoxingReadProgress, reconcileChaoxingReport } from './providers/chaoxing/study.js';
+export { chaoxingPlaybackSpeeds };
+import { chaoxingPasswordLaunch, chaoxingUserId } from './providers/chaoxing/auth.js';
 import { YktLiveSession } from './providers/ykt/live.js';
 import { z } from 'zod';
 import { reportError } from './runtime/diagnostics.js';
@@ -53,6 +57,7 @@ const PLATFORM_HOSTS: Record<Platform, string[]> = {
   ykt: ['yuketang.cn', 'xuetangx.com'],
   xuetang: ['xuetangx.com'],
   zhs: ['zhihuishu.com'],
+  chaoxing: ['chaoxing.com'],
 };
 
 function unsupported(platform: Platform, what: string): LearningError {
@@ -91,6 +96,7 @@ const IMPLEMENTED: Record<Platform, Set<string>> = {
   ykt: new Set(['auth.begin', 'auth.probe', 'auth.importLegacy', 'catalog.courses', 'catalog.outline', 'catalog.resolveCourse', 'resources.media', 'resources.transcript', 'resources.lessons', 'resources.slides', 'assessments.resolve', 'assessments.get']),
   xuetang: new Set(['auth.begin', 'auth.probe', 'auth.importLegacy', 'catalog.courses', 'catalog.outline', 'resources.media', 'resources.transcript', 'assessments.resolve', 'assessments.get']),
   zhs: new Set(['auth.begin', 'auth.importLegacy', 'catalog.courses', 'catalog.outline']),
+  chaoxing: new Set(['auth.begin', 'auth.importLegacy', 'auth.probe', 'catalog.courses', 'catalog.resolveCourse', 'catalog.outline', 'catalog.progress', 'actions.prepare']),
 };
 
 function capabilitiesFor(platform: Platform): Capability[] {
@@ -113,6 +119,7 @@ function zhsUuid(raw: string | null): string | null {
 
 export function createLearningClient(input: { scope: Scope; runtime: Runtime }): LearningClient {
   const { scope, runtime } = input;
+  const clientStartedAtMs = runtime.clock.nowMs();
   const jobRunner = new JobRunner(runtime.state, runtime.clock, runtime.log);
   const actionStore = new ActionStore(runtime.state, runtime.clock, runtime.masterKey, runtime.log);
   const liveSessions = new Map<string, YktLiveSession>();
@@ -156,6 +163,19 @@ export function createLearningClient(input: { scope: Scope; runtime: Runtime }):
     auth: {
       begin: async (loginInput): Promise<AuthFlow> => {
         await lifecycle.seedGeneration();
+        if (platform === 'chaoxing' && loginInput.method === 'password') {
+          // Password login is a replacement flow: stale identity cookies must not leak into it.
+          sessionBox.jar = new SessionCookieJar();
+          sessionBox.hydrated = true;
+          const http = await httpBound();
+          return lifecycle.begin(chaoxingPasswordLaunch({
+            http,
+            jar: sessionBox.jar,
+            clock: runtime.clock,
+            username: loginInput.username,
+            password: loginInput.password,
+          }));
+        }
         if (platform === 'ykt' && loginInput.method === 'qr') {
           const http = await httpBound();
           return lifecycle.begin(yktQrLaunch({ http, jar: sessionBox.jar, clock: runtime.clock }));
@@ -223,25 +243,43 @@ export function createLearningClient(input: { scope: Scope; runtime: Runtime }):
             return { scope, generation: updated.generation, displayName: updated.displayName, platformUserId: uuid, identityVerified: true, checkedAtMs: updated.checkedAtMs };
           } } });
         }
+        if (platform === 'chaoxing') {
+          const http = await httpBound();
+          return probeSession({ scope, state: runtime.state, masterKey: runtime.masterKey, log: runtime.log, ...(options?.signal === undefined ? {} : { signal: options.signal }), provider: { probe: async (record) => {
+            if (record === null) return null;
+            const response = await http.request({ kind: 'read', method: 'GET', url: 'https://i.chaoxing.com/base', ...(options?.signal ? { signal: options.signal } : {}) });
+            const uid = response.status === 200 ? chaoxingUserId(await response.text()) : null;
+            if (uid === null) return null;
+            if (record.platformUserId !== null && record.platformUserId !== uid) return null;
+            const updated = { ...record, platformUserId: uid, identityVerified: true, checkedAtMs: runtime.clock.nowMs(), cookieJar: await sessionBox.jar.serialize() };
+            await writeSession(runtime.state, runtime.masterKey, updated);
+            return { scope, generation: updated.generation, displayName: updated.displayName, platformUserId: uid, identityVerified: true, checkedAtMs: updated.checkedAtMs };
+          } } });
+        }
         return asyncUnsupported(platform, 'auth.probe');
       },
       importLegacy: async (legacyInput) => {
         if (legacyInput.format === 'cookie-array') {
-          return importLegacyCookies(runtime, scope, JSON.parse(legacyInput.text) as LegacyCookie[]);
+          const imported = await importLegacyCookies(runtime, scope, JSON.parse(legacyInput.text) as LegacyCookie[]);
+          if (platform === 'chaoxing') sessionBox.hydrated = false;
+          return imported;
         }
         return asyncUnsupported(platform, `auth.importLegacy(${legacyInput.format})`);
       },
       disconnect: async () => {
         const record = await readSession(runtime.state, runtime.masterKey, scope);
         await revokeSession(runtime.state, runtime.masterKey, scope, record?.generation ?? 0);
+        if (platform === 'chaoxing') { sessionBox.jar = new SessionCookieJar(); sessionBox.hydrated = false; }
       },
     },
     catalog: {
       resolveCourse: async (url) => {
         if (platform === 'ykt') return yktResolveCourse(scope, url);
+        if (platform === 'chaoxing') return chaoxingCourseRef(scope, url);
         return asyncUnsupported(platform, `catalog.resolveCourse(${url})`);
       },
       courses: async (): Promise<Page<Course>> => {
+        if (platform === 'chaoxing') return chaoxingCourses(await httpBound(), scope);
         if (platform === 'ykt') return yktCourses(await httpBound(), scope);
         if (platform === 'xuetang') return xtxCourses(await httpBound(), scope);
         if (platform === 'zhs') {
@@ -254,7 +292,11 @@ export function createLearningClient(input: { scope: Scope; runtime: Runtime }):
         }
         return asyncUnsupported(platform, 'catalog.courses');
       },
-      outline: async (course) => {
+      outline: async (course, options) => {
+        if (platform === 'chaoxing') {
+          if (!ownsScope(course.scope)) throw new LearningError({ code: 'FORBIDDEN', message: 'course belongs to another profile', retryAfterMs: null, operationId: null });
+          return chaoxingOutline(await httpBound(), course, options?.signal);
+        }
         if (platform === 'ykt') return yktOutline(await httpBound(), scope, course);
         if (platform === 'xuetang') return xtxOutline(await httpBound(), course);
         if (platform === 'zhs') {
@@ -269,6 +311,7 @@ export function createLearningClient(input: { scope: Scope; runtime: Runtime }):
         if (platform === 'xuetang') return { value: await xtxReadProgress(await httpBound(), runtime.clock, resource), warnings: [] };
         if (platform === 'zhs' && resource.native.kind === 'zhs-hike') return { value: await zhsHikeReadProgress(await httpBound(), runtime.clock, resource), warnings: [] };
         if (platform === 'zhs' && resource.native.kind === 'zhs-share') return { value: await zhsShareReadProgress(await httpBound(), runtime.clock, resource), warnings: [] };
+        if (platform === 'chaoxing' && resource.native.kind === 'chaoxing') return { value: await chaoxingReadProgress(await httpBound(), runtime.clock, resource, options?.signal), warnings: [] };
         return asyncUnsupported(platform, `catalog.progress(${resource.key})`);
       },
     },
@@ -425,6 +468,24 @@ export function createLearningClient(input: { scope: Scope; runtime: Runtime }):
           return actionStore.prepare(actionInput, session.generation, async () => {
             const job = await jobRunner.create(scope, 'study', { total: actionInput.resources.length, payload: actionInput, generation: session.generation });
             return { operationId: 'ack', state: 'confirmed', message: 'hike study job created', result: { jobId: job.id } };
+          });
+        }
+        if (actionInput.kind === 'study' && platform === 'chaoxing') {
+          const study = ActionInputSchema.parse(actionInput);
+          if (study.kind !== 'study' || !study.resources.length ||
+              new Set(study.resources.map(resource => resource.key)).size !== study.resources.length ||
+              study.resources.some(resource => !ownsScope(resource.course.scope) || resource.course.native.kind !== 'chaoxing' ||
+                resource.native.kind !== 'chaoxing' || resource.native.task === 'discussion' || resource.native.objectId === null)) {
+            throw new LearningError({ code: 'INVALID_INPUT', message: 'Chaoxing study needs video or document resources from this profile', retryAfterMs: null, operationId: null });
+          }
+          if (study.settings.questionMode !== 'pause' || !chaoxingPlaybackSpeeds().includes(study.settings.speed) || study.settings.targetFraction <= 0) {
+            throw new LearningError({ code: 'INVALID_INPUT', message: 'Chaoxing study requires pause mode and an official playback speed', retryAfterMs: null, operationId: null });
+          }
+          const session = await readSession(runtime.state, runtime.masterKey, scope);
+          if (session === null || !session.identityVerified || !session.platformUserId) throw new LearningError({ code: 'AUTH_REQUIRED', message: 'verified Chaoxing login required before study', retryAfterMs: null, operationId: null });
+          return actionStore.prepare(study, session.generation, async () => {
+            const job = await jobRunner.create(scope, 'study', { total: study.resources.length, payload: study, generation: session.generation });
+            return { operationId: 'ack', state: 'confirmed', message: 'Chaoxing study job created', result: { jobId: job.id } };
           });
         }
         if (actionInput.kind === 'exam.finalize' && platform === 'xuetang') {
@@ -594,8 +655,8 @@ export function createLearningClient(input: { scope: Scope; runtime: Runtime }):
         return { type: 'receipt', receipt };
       },
       reconcile: async (operationId) => {
-        if (((operationId.startsWith('heartbeat:') || operationId.startsWith('article:')) && platform === 'ykt') || (operationId.startsWith('xtx-heartbeat:') && platform === 'xuetang') || ((operationId.startsWith('hike:') || operationId.startsWith('share-save:') || operationId.startsWith('prelearn:')) && platform === 'zhs')) {
-          const jobId = /^(?:(?:xtx-)?heartbeat|article|hike|share-save|prelearn):(job-[^:]+):/.exec(operationId)?.[1];
+        if (((operationId.startsWith('heartbeat:') || operationId.startsWith('article:')) && platform === 'ykt') || (operationId.startsWith('xtx-heartbeat:') && platform === 'xuetang') || ((operationId.startsWith('hike:') || operationId.startsWith('share-save:') || operationId.startsWith('prelearn:')) && platform === 'zhs') || (operationId.startsWith('chaoxing-report:') && platform === 'chaoxing')) {
+          const jobId = /^(?:(?:xtx-)?heartbeat|article|hike|share-save|prelearn|chaoxing-report):(job-[^:]+):/.exec(operationId)?.[1];
           if (jobId === undefined) throw new LearningError({ code: 'INVALID_INPUT', message: 'invalid heartbeat operation id', retryAfterMs: null, operationId });
           let job = await assertOwnedJob(jobId);
           if (job.status === 'running' && (await jobRunner.metadata(jobId)).running) job = await jobRunner.recoverInterrupted(jobId);
@@ -605,6 +666,7 @@ export function createLearningClient(input: { scope: Scope; runtime: Runtime }):
           if (session === null || (await jobRunner.metadata(jobId)).generation !== session.generation) throw new LearningError({ code: 'PRECONDITION_CHANGED', message: 'session changed before heartbeat reconciliation', retryAfterMs: null, operationId });
           if (platform === 'ykt') return reconcileYktHeartbeat({ job, action: saved, runner: jobRunner, http: await httpBound(), clock: runtime.clock, operationId });
           if (platform === 'xuetang') return reconcileXtxHeartbeat({ job, action: saved, runner: jobRunner, http: await httpBound(), clock: runtime.clock, operationId });
+          if (platform === 'chaoxing') return reconcileChaoxingReport({ userId: session.platformUserId, job, action: saved, runner: jobRunner, http: await httpBound(), clock: runtime.clock, operationId });
           if (operationId.startsWith('prelearn:')) return { operationId, state: 'uncertain', message: 'prelearning note outcome cannot be proven from watch state; do not repeat', result: null };
           if (operationId.startsWith('share-save:')) {
             const resourceKey = operationId.split(':')[2];
@@ -697,6 +759,14 @@ export function createLearningClient(input: { scope: Scope; runtime: Runtime }):
             });
           }
           return advanceHikeStudy({ job, action: saved, runner: jobRunner, http: await httpBound(), clock: runtime.clock, uuid });
+        }
+        if (job.kind === 'study' && platform === 'chaoxing') {
+          const session = await readSession(runtime.state, runtime.masterKey, scope);
+          if (session === null || !session.identityVerified) throw new LearningError({ code: 'AUTH_REQUIRED', message: 'verified Chaoxing login required to advance study', retryAfterMs: null, operationId: jobId });
+          if ((await jobRunner.metadata(jobId)).generation !== session.generation) throw new LearningError({ code: 'PRECONDITION_CHANGED', message: 'session generation changed since job creation', retryAfterMs: null, operationId: jobId });
+          const saved = ActionInputSchema.parse(await jobRunner.input(jobId));
+          if (saved.kind !== 'study') throw new LearningError({ code: 'INTEGRITY', message: 'Chaoxing job has invalid input', retryAfterMs: null, operationId: jobId });
+          return advanceChaoxingStudy({ ...(options?.signal ? { signal: options.signal } : {}), clientStartedAtMs, userId: session.platformUserId, job, action: saved, runner: jobRunner, http: await httpBound(), clock: runtime.clock });
         }
         if (job.kind !== 'export') return asyncUnsupported(platform, `jobs.advance(${jobId})`);
         return advanceExport({

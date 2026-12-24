@@ -12,7 +12,7 @@ CLI 提供 Windows、macOS、Linux 独立程序，直接下载运行，无需解
 |---|---|
 | [SPEC](docs/SPEC.md) | 本期范围、两包结构、技术栈、明确不做的内容 |
 | [SDK](docs/SDK.md) / [contracts](docs/contracts.d.ts) | SDK行为与接口声明，不是实现 |
-| [PLATFORMS](docs/PLATFORMS.md) | 固定三平台协议与功能差异，范围没有随Web缩水 |
+| [PLATFORMS](docs/PLATFORMS.md) | 原三平台协议与[超星章节学习](docs/USAGE.md#超星学习通章节学习) |
 | [APPS](docs/APPS.md) | 当前CLI命令、本地任务与渲染、安装交付 |
 | [PLAN](docs/PLAN.md) / [tasks.json](docs/tasks.json) | 当前28项：T00–T26与T31 |
 | [ACCEPTANCE](docs/ACCEPTANCE.md) | 当前56组验收要求，不是已通过测试 |
