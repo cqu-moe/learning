@@ -58,7 +58,7 @@ export async function runJobForeground(client: LearningClient, runtime: CliRunti
     observeJob(job);
     await callbacks.onState?.(job);
     const live = latestProgress;
-    await runtime.output?.progress({ jobId: id, resourceKey: live?.resourceKey ?? null, status: job.status, completed: job.completed, total: job.total, serverFraction: live?.serverFraction ?? null, estimatedSeconds: live?.estimatedSeconds ?? null, title: live?.title ?? null, durationSeconds: live?.durationSeconds ?? null, serverSeconds: live?.serverSeconds ?? null, sourceSequence: event?.sequence ?? null }, study ? { ...study, nextRunAtMs: job.nextRunAtMs, observedAtMs } : undefined);
+    await runtime.output?.progress({ jobId: id, resourceKey: live?.resourceKey ?? null, status: job.status, completed: job.completed, total: job.total, serverFraction: live?.serverFraction ?? null, estimatedSeconds: live?.estimatedSeconds ?? null, title: live?.title ?? null, durationSeconds: live?.durationSeconds ?? null, serverSeconds: live?.serverSeconds ?? null, sourceSequence: event?.sequence ?? null }, study ? { ...study, speed: live?.playbackSpeed ?? study.speed, nextRunAtMs: job.nextRunAtMs, observedAtMs } : undefined);
   };
   const flushEvents = async (job: Job) => {
     if (!runtime.output && !callbacks.onEvent) return;

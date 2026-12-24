@@ -76,6 +76,7 @@ export function installWizard(program: Command): void {
   };
   program.hook('postAction', async (_root, command) => {
     if (!isWizard(program) || command.commands.length || getOutput(program).mode.guided) return;
+    if (command.name() === 'login' && (command.opts().username !== undefined || command.opts().passwordFile !== undefined)) return;
     const names: string[] = [];
     for (let node: Command | null = command; node?.parent; node = node.parent) names.unshift(node.name());
     const flags: string[] = [];

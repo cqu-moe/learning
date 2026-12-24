@@ -65,3 +65,37 @@ learning telemetry status
 雨课堂未播放过的视频有时不返回时长。CLI 会先读取进度和资源信息，再尝试用本机 `ffprobe` 读取视频文件的真实时长；没有安装该工具也可以运行。仍无法读取时，预览显示“暂不处理”及视频名称（最多 5 条），可在官方网页播放后重试。这些视频不会标记完成；如果其余计划全部完成，命令仍以 `partial` / 退出码 4 提醒有遗漏，`--yes` 也保留警告。
 
 默认账号和下载目录仅显式保存：`learning config set default-profile school`、`learning config set download-dir ./downloads`。`--output-dir` 覆盖本次导出目录，`--quiet` 隐藏日常进度但不跳过确认。
+
+## 超星学习通章节学习
+
+直接运行 `learning`，在「开始学习」中选择已有超星账号或添加账号，平台选「超星学习通」。按提示登录、选择课程和学习范围。按回车以默认设置开始，选「调整设置」可以更改倍速和目标进度。首页的目标进度按百分数输入，学到一半填 `50`。
+
+使用子命令时，首次使用先初始化本机目录并添加账号。在源码工作树里构建后，可用 `node apps/cli/dist/index.js` 替代下文的 `learning`。
+
+```bash
+learning init
+learning profile add cx --platform chaoxing
+learning --profile cx login
+learning --profile cx whoami
+learning --profile cx run --dry-run
+```
+
+登录时选本机密码文件或 Cookie 数组文件。密码文件只放密码，在 macOS/Linux 上将权限设为 `600`。脚本可用 `--username` 和 `--password-file`，或用 `--import` 指向 Cookie 文件。导入后运行 `whoami` 核验身份。验证码或二次验证在官方页面完成。
+
+选择《文明经典B》时请核对完整课名，避免误选考前自测。默认按章节顺序处理待完成的视频和文档。选择指定章节时包含其下级小节，`2.1.2` 不会匹配 `2.1.20`。讨论只提示，需在课程页手动完成。可先运行 `courses` 查看课程 key，再用 `outline` 查看小节和资源 key。
+
+```bash
+learning --profile cx courses
+learning --profile cx outline "$COURSE_KEY"
+learning --profile cx run "$COURSE_KEY" --chapter 2.1.2 --dry-run
+learning --profile cx run "$COURSE_KEY" --chapter 2.1.2 --speed 1.5 --target 0.5 --dry-run
+learning --profile cx run "$COURSE_KEY" --chapter 2.1.2
+```
+
+将 `COURSE_KEY` 设为课程列表返回的值。也可传入超星课程页链接，建议使用 key 避免链接参数留在 shell 历史。单资源用 `run --resource "$RESOURCE_KEY"`。交互模式会展示范围并等待确认，脚本需显式传 `--yes` 才执行。
+
+默认逐个视频使用允许的最高倍速，目标进度为 100%。在 `learning run` 的「学习配置」中选择「自定义倍速和目标进度」可以输入当前可用档位。《文明经典B》实测视频的菜单提供 0.75×、1×、1.25×、1.5×、2×。也可以用 `--speed 1.5` 将速度上限设为 1.5×。子命令的 `--target` 使用小数，学到一半填 `0.5`，仅传 `--target` 时仍默认使用最高档。
+
+遇到不同上限时，预览按实际倍速列出视频数量。禁用倍速或未提供开关的视频按 1× 处理，含此类视频的范围无法选择 0.75×。执行过程中会重新读取限制。倍速和目标进度仅作用于视频。文档按任务卡核对完成状态。整课自动任务结束后若仍有讨论或无法识别的任务点，CLI 返回 4 并给出提示。
+
+Ctrl+C 暂停后用 `jobs resume "$JOB_ID"` 恢复。若写入结果未知，请用 `jobs reconcile "$JOB_ID"` 只读核对。未确认前不要重复运行。编译版 CLI 已借助浏览器登录态验证单视频默认 2× 的部分进度写入与读回。独立登录、完整视频通过和文档写入仍待真机验证。

@@ -1,10 +1,10 @@
 /** learning 1.1 specification declarations (SDK + CLI phase). This is not an SDK implementation. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-export type Platform = 'ykt' | 'xuetang' | 'zhs';
-export type System = 'ykt-standard' | 'ykt-kg' | 'xuetang' | 'zhs-share' | 'zhs-hike';
+export type Platform = 'ykt' | 'xuetang' | 'zhs' | 'chaoxing';
+export type System = 'ykt-standard' | 'ykt-kg' | 'xuetang' | 'zhs-share' | 'zhs-hike' | 'chaoxing-mooc';
 export interface Scope { userId: string; profileId: string; platform: Platform }
 export interface Options { signal?: AbortSignal; deadlineAtMs?: number }
-export interface Warning { code: string; message: string; resourceKey: string | null }
+export interface Warning { code: string; message: string; resourceKey: string | null; outlineNodeId?: string }
 export interface Result<T> { value: T; warnings: Warning[] }
 export interface Page<T> { items: T[]; nextCursor: string | null; completeness: 'complete' | 'more' | 'unknown'; warnings: Warning[] }
 export interface PageInput { cursor?: string; limit?: number }
@@ -12,23 +12,26 @@ export type CourseLocator =
   | { kind: 'ykt'; classroomId: string }
   | { kind: 'xuetang'; classroomId: string; courseSign: string; skuId: string }
   | { kind: 'zhs-share'; recruitAndCourseId: string }
-  | { kind: 'zhs-hike'; courseId: string };
+  | { kind: 'zhs-hike'; courseId: string }
+  | { kind: 'chaoxing'; courseId: string; clazzId: string; cpi: string };
 export interface CourseRef { scope: Scope; key: string; native: CourseLocator }
 export type ResourceLocator =
   | { kind: 'ykt'; leafId: string; leafInfoId: string | null }
   | { kind: 'xuetang'; leafId: string; leafInfoId: string | null }
   | { kind: 'zhs-share'; chapterId: string; lessonId: string; smallLessonId: string; videoId: string }
-  | { kind: 'zhs-hike'; fileId: string };
+  | { kind: 'zhs-hike'; fileId: string }
+  | { kind: 'chaoxing'; task: 'video' | 'document' | 'discussion'; knowledgeId: string; cardIndex: number; objectId: string | null; jobid: string; mid: string };
 export interface ResourceRef { course: CourseRef; key: string; native: ResourceLocator }
 export interface LessonRef { scope: Scope; course: CourseRef | null; lessonId: string }
 export interface AssessmentRef { resource: ResourceRef; kind: 'homework' | 'exam' | 'embedded'; assessmentId: string }
 export interface ThreadRef { resource: ResourceRef; topicId: string }
 export interface Course { ref: CourseRef; title: string; system: System | null; term: string | null; teachers: string[]; locked: boolean | null }
 export type ResourceKind = 'video' | 'document' | 'homework' | 'exam' | 'discussion' | 'unknown';
-export interface Resource { ref: ResourceRef; title: string; kind: ResourceKind; path: string[]; order: number; durationSeconds: number | null; locked: boolean | null }
+export interface Resource { ref: ResourceRef; title: string; kind: ResourceKind; path: string[]; order: number; durationSeconds: number | null; locked: boolean | null; maxPlaybackSpeed?: number }
 export interface OutlineNode { id: string; title: string; children: OutlineNode[]; resources: Resource[] }
-export interface Outline { course: CourseRef; roots: OutlineNode[]; completeness: 'complete' | 'unknown' }
-export interface Progress { resource: ResourceRef; serverCompleted: boolean | null; serverFraction: number | null; serverSeconds: number | null; durationSeconds: number | null; observedAtMs: number }
+export interface Outline { courseTitle?: string; course: CourseRef; roots: OutlineNode[]; completeness: 'complete' | 'unknown' }
+export interface Progress { resource: ResourceRef; serverCompleted: boolean | null; serverFraction: number | null; serverSeconds: number | null; durationSeconds: number | null; observedAtMs: number; maxPlaybackSpeed?: number }
+export declare function chaoxingPlaybackSpeeds(limits?: readonly number[]): number[];
 export interface RichText { markdown: string; plainText: string; decodeState: 'not-needed' | 'complete' | 'partial' | 'unavailable'; sourceHash: string }
 export interface Lesson { ref: LessonRef; title: string; startsAtMs: number | null; finished: boolean | null }
 export interface SlideDeck { lesson: LessonRef; presentationId: string; title: string; pages: { index: number; assetId: string }[] }
@@ -84,7 +87,7 @@ export interface ItemResult { key: string; state: 'succeeded' | 'failed' | 'skip
 export interface Job { id: string; scope: Scope; kind: 'export' | 'study' | 'homework' | 'live'; status: JobStatus; createdAtMs: number; updatedAtMs: number; nextRunAtMs: number | null; completed: number; total: number | null; items: ItemResult[]; warnings: Warning[] }
 export type JobEvent =
   | { sequence: number; type: 'state'; job: Job }
-  | { sequence: number; type: 'progress'; jobId: string; resourceKey: string; estimatedSeconds: number | null; serverFraction: number | null; title?: string | null; durationSeconds?: number | null; serverSeconds?: number | null }
+  | { sequence: number; type: 'progress'; jobId: string; resourceKey: string; estimatedSeconds: number | null; serverFraction: number | null; title?: string | null; durationSeconds?: number | null; serverSeconds?: number | null; playbackSpeed?: number }
   | { sequence: number; type: 'question'; jobId: string; phaseId: string; question: Question; closesAtMs: number | null }
   | { sequence: number; type: 'gap'; jobId: string; message: string };
 export type ErrorCode = 'INVALID_INPUT' | 'AUTH_REQUIRED' | 'AUTH_EXPIRED' | 'FORBIDDEN' | 'INTERACTION_REQUIRED' | 'NETWORK' | 'TIMEOUT' | 'RATE_LIMITED' | 'PROTOCOL' | 'UNSUPPORTED' | 'MISSING_RUNTIME' | 'CONFLICT' | 'PREVIEW_EXPIRED' | 'PRECONDITION_CHANGED' | 'UNCERTAIN' | 'CANCELED' | 'BUDGET' | 'INTEGRITY' | 'CONTENT_UNREADABLE' | 'STORAGE' | 'VERSION';

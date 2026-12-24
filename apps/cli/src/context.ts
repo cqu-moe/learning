@@ -72,7 +72,7 @@ export async function selectProfile(program: Command, runtime: CliRuntime, scope
   const preferred = scope?.profileId ?? (await readPreferences(runtime.state)).defaultProfileId;
   if (getOutput(program).mode.guided && scope === undefined) {
     const prompts = createPrompts(getOutput(program).mode);
-    const platforms: Record<Platform, string> = { ykt: '雨课堂', xuetang: '学堂在线', zhs: '智慧树' };
+    const platforms: Record<Platform, string> = { ykt: '雨课堂', xuetang: '学堂在线', zhs: '智慧树', chaoxing: '超星学习通' };
     const selected = profiles.length ? await prompts.ask({ name: 'profile', message: '选择账号', initialValue: profiles.find(profile => profile.scope.profileId === preferred)?.scope.profileId ?? profiles[0]!.scope.profileId, options: [
       ...profiles.map(profile => ({ value: profile.scope.profileId, label: `${profile.name} · ${platforms[profile.scope.platform]}` })),
       { value: '__add', label: '添加账号' },

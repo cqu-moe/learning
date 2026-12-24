@@ -107,7 +107,7 @@ export function registerCatalogCommands(program: Command): void {
           }
           ref = course.ref;
         }
-        const result = await client.catalog.outline(ref);
+        const result = await client.catalog.outline(ref, { signal: getOutput(program).signal });
         await cacheResources(runtime, result.value.roots);
         printResult(program, result, formatOutline(result.value.roots).join('\n'));
       } finally {

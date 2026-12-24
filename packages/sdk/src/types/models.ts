@@ -51,6 +51,7 @@ export const ResourceSchema = z.object({
   order: nonNegativeInt,
   durationSeconds: nonNegativeNumberNullable,
   locked: z.boolean().nullable(),
+  maxPlaybackSpeed: z.number().positive().optional(),
 });
 export type Resource = z.infer<typeof ResourceSchema>;
 
@@ -70,6 +71,7 @@ export interface OutlineNode {
 }
 
 export const OutlineSchema = z.object({
+  courseTitle: nonEmpty.optional(),
   course: CourseRefSchema,
   roots: z.array(OutlineNodeSchema),
   completeness: z.enum(['complete', 'unknown']),
@@ -83,6 +85,7 @@ export const ProgressSchema = z.object({
   serverSeconds: nonNegativeNumberNullable,
   durationSeconds: nonNegativeNumberNullable,
   observedAtMs: nonNegativeInt,
+  maxPlaybackSpeed: z.number().positive().optional(),
 });
 export type Progress = z.infer<typeof ProgressSchema>;
 
@@ -432,6 +435,7 @@ export const JobEventSchema = z.discriminatedUnion('type', [
     title: z.string().nullable().optional(),
     durationSeconds: nonNegativeNumberNullable.optional(),
     serverSeconds: nonNegativeNumberNullable.optional(),
+    playbackSpeed: z.number().positive().optional(),
   }),
   z.object({
     type: z.literal('question'),

@@ -1,4 +1,4 @@
-# learning — 三平台协议与功能范围
+# learning — 平台协议与功能范围
 
 版本 1.1。本文件的源码判断继承先前已读的三个固定版本；本轮依据附件复核，没有重新调用平台或重新读取远端 HEAD。源码“曾实测”的注释不等于本次验证。来源编号在 SOURCES.md。任何通用架构用词以新的 SPEC/SDK 为准，不能恢复旧 PolicyPort、ApprovalRef 或7包架构。
 
@@ -296,3 +296,20 @@ HTML 先用 parser 生成 contracts 中的 RichText；提取 data-formula/数学
 | source 缺失字段回退 0 | 必需标识符拒绝，不生成伪资源 |
 
 上述变化属于目标行为修正，不能因为 Python 对照不同就回退。差分测试应明确允许这些差异，并把新行为作为目标，而不是要求与旧 bug 逐字一致。
+
+## 超星学习通（chaoxing）
+
+本次追加泛雅学生端的章节学习。超星独立于雨课堂，沿用同一套本机 profile、课程缓存、预览、确认和前台任务。以下依据来自本仓库旧超星分支和 2026-12-24 的浏览器只读观察，验证范围见 PROGRESS。
+
+| 入口 | 请求与判断 |
+|---|---|
+| 认证 | 密码文件经 SDK 处理，单次 POST `passport2.chaoxing.com/fanyalogin`，禁用重定向。成功后从 `i.chaoxing.com/base` 核验用户身份。导入 Cookie 另行 probe。 |
+| 我学的课 | POST `mooc2-ans.chaoxing.com/mooc2-ans/visit/courselistdata` 读取学生根目录。仅解析课程标题及学生链接。课程页与中转页使用同一组原生 ID，签名参数不入库。 |
+| 章节 | GET `/mooc2-ans/mycourse/studentcourse`，解析单元、小节和待完成数。只对有任务点的小节按序读取 `mooc1.chaoxing.com/mooc-ans/knowledge/cards` 的第 0 至 5 张卡，遇明确空卡终止。数量不一致标记 unknown 并警告。 |
+| 任务卡 | 只解析内嵌 JSON，核对课程、班级、小节和 cpi。视频、文档和讨论分开定位。视频毫秒读数转为秒。重复视频在不同章节保留各自资源 key。 |
+| 倍速 | 学校设置 schooldoublespeed 为 0 或 1 时优先，为 2 或缺失时读取任务的 property.doublespeed。仅启用时使用播放器档位 0.75×、1×、1.25×、1.5×、2×，cFid 为 259036 时最高 1.5×。缺少开关按 1×。默认逐视频选择最高档，执行时按最新限制和用户上限取低值。 |
+| 视频 | 从服务端位置开始，核对卡片与 `/ananas/status/` 的时长。卡片间隔以实际时间计算，末段按剩余时长与倍速缩短。暂停恢复从服务端重新读取。向多媒体日志发送的 GET 视为写入。整段完成须读回 isPassed，部分目标也须读回进度。 |
+| 文档 | 执行时重读任务卡取得临时凭据。GET `/mooc-ans/job/document` 按写入处理，要求成功响应且重新读取匹配的文档任务已完成。 |
+| 人工处理 | 讨论不自动发帖。账号不符、限制或需要验证时暂停。写入丢失保留 pending，reconcile 只读任务卡，不能确认时保持 uncertain。 |
+
+本次未扩展超星作业、考试、下载或扫码登录。课程文件夹和其他学校的页面变体尚未验证。

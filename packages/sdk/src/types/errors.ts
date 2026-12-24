@@ -65,6 +65,7 @@ export const WarningSchema = z.object({
   code: z.string().min(1),
   message: z.string(),
   resourceKey: stringNullable,
+  outlineNodeId: z.string().min(1).exactOptional(),
 });
 export type Warning = z.infer<typeof WarningSchema>;
 
